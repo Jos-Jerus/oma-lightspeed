@@ -65,7 +65,7 @@ jobs:
               json.dump(data, f)
           print(f'Vertex AI SA written (project: {data.get(\"project_id\", \"unknown\")})')
           "
-          chmod 600 config/vertex-credentials.json
+          chmod 644 config/vertex-credentials.json
 
       - name: Generate config
         run: |
@@ -81,7 +81,6 @@ jobs:
             (.registered_resources.models[0].provider_model_id) = "google/gemini-2.5-flash"
           ' config/llama_stack_client_config.yaml
           sed -i 's|default_model:.*|default_model: google/gemini-2.5-flash|' config/lightspeed-stack.yaml
-          sed -i 's|/data/|/tmp/sqlite/|g' config/lightspeed-stack.yaml config/llama_stack_client_config.yaml
 
       - name: Start MCP stub
         run: |
@@ -107,20 +106,22 @@ jobs:
         run: |
           VERTEX_PROJECT=$(grep VERTEXAI_PROJECT .env | cut -d= -f2)
           sed -i 's|http://localhost:8000/mcp|http://host.containers.internal:8000/mcp|g' config/lightspeed-stack.yaml config/llama_stack_client_config.yaml
-          podman run -d --name oma-lightspeed --userns=keep-id \
+          mkdir -p /tmp/oma-data
+          podman run -d --name oma-lightspeed \
             -p 8080:8080 \
             -v $(pwd)/config/lightspeed-stack.yaml:/app-root/lightspeed-stack.yaml:ro \
             -v $(pwd)/config/llama_stack_client_config.yaml:/app-root/llama_stack_client_config.yaml:ro \
             -v $(pwd)/config/systemprompt.txt:/tmp/systemprompt.txt:ro \
             -v $(pwd)/config/sitecustomize.py:/app-root/.venv/lib/python3.12/site-packages/sitecustomize.py:ro \
             -v $(pwd)/config/vertex-credentials.json:/app-root/google-vertex-service-account.json:ro \
+            -v /tmp/oma-data:/data \
             -e GEMINI_API_KEY=dummy \
             -e GOOGLE_API_KEY=dummy \
             -e GOOGLE_APPLICATION_CREDENTIALS=/app-root/google-vertex-service-account.json \
             -e VERTEX_AI_PROJECT=$VERTEX_PROJECT \
             -e VERTEX_AI_LOCATION=us-central1 \
-            -e SQLITE_STORE_DIR=/tmp/sqlite \
-            -e LLAMA_STACK_SQLITE_STORE_DIR=/tmp/sqlite \
+            -e SQLITE_STORE_DIR=/data \
+            -e LLAMA_STACK_SQLITE_STORE_DIR=/data \
             $LIGHTSPEED_STACK_IMAGE
           echo "Waiting for OMA Lightspeed..."
           for i in $(seq 1 90); do
